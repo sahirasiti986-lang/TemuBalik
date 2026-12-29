@@ -70,7 +70,11 @@ export function formatJakartaDate(value: string | null | undefined): string {
 
 export function safeImageSrc(src: string | null | undefined): string {
   if (!src) return PLACEHOLDER_IMAGE;
-  if (src.startsWith('/src/assets/images/') || src.startsWith('/api/uploads/')) {
+  if (
+    src.startsWith('/src/assets/images/') ||
+    src.startsWith('/api/uploads/') ||
+    /^data:image\/(jpeg|png|webp);base64,/.test(src)
+  ) {
     return src;
   }
   return PLACEHOLDER_IMAGE;

@@ -1,6 +1,10 @@
+import { handleLocalApi } from './localBackend.ts';
+
 // Session token & CSRF token live strictly in JS memory (never localStorage/sessionStorage).
 let authToken: string | null = null;
 let csrfToken: string | null = null;
+let backendMode: 'unknown' | 'server' | 'static' = 'unknown';
+let probePromise: Promise<'server' | 'static'> | null = null;
 
 export function setAuthToken(token: string | null): void {
   authToken = token;
@@ -8,6 +12,39 @@ export function setAuthToken(token: string | null): void {
 
 export function getAuthToken(): string | null {
   return authToken;
+}
+
+export function getBackendMode(): 'unknown' | 'server' | 'static' {
+  return backendMode;
+}
+
+async function detectBackendMode(): Promise<'server' | 'static'> {
+  if (backendMode !== 'unknown') return backendMode;
+  if (probePromise) return probePromise;
+
+  probePromise = (async () => {
+    try {
+      const res = await fetch('/api/health', { method: 'GET', cache: 'no-store' });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const json = (await res.json()) as { ok?: boolean };
+        if (json?.ok === true) {
+          backendMode = 'server';
+          return 'server';
+        }
+      }
+      // Static hosts (e.g. Netlify) return 404 or index.html (text/html) for /api/health
+      backendMode = 'static';
+      return 'static';
+    } catch {
+      backendMode = 'static';
+      return 'static';
+    } finally {
+      probePromise = null;
+    }
+  })();
+
+  return probePromise;
 }
 
 export async function ensureCsrfToken(): Promise<string> {
@@ -34,6 +71,17 @@ export async function apiFetch<T>(
   options: RequestInit = {},
   retryCsrf = true
 ): Promise<T> {
+  const mode = await detectBackendMode();
+
+  if (mode === 'static') {
+    try {
+      return await handleLocalApi<T>(url, options, authToken);
+    } catch (err: unknown) {
+      const e = err as Error & { status?: number };
+      throw new ApiError(e.message || 'Gagal memproses permintaan.', e.status ?? 400);
+    }
+  }
+
   const method = (options.method || 'GET').toUpperCase();
   const headers = new Headers(options.headers);
 
