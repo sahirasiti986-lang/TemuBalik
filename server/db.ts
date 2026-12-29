@@ -119,6 +119,11 @@ export function initDatabase(): void {
 
     CREATE INDEX IF NOT EXISTS idx_login_attempts_lookup
       ON login_attempts(identifier, ip, attempted_at);
+
+    CREATE TABLE IF NOT EXISTS csrf_tokens (
+      token TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    );
   `);
 
   syncEnvAdmin();

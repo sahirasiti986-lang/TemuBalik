@@ -29,10 +29,8 @@ import {
   generateTrackingCode,
   hashPassword,
   hashToken,
-  issueCsrfToken,
   resolveSafeUploadPath,
   sanitizeImagePath,
-  verifyCsrfToken,
   verifyPassword,
 } from './server/security.ts';
 
@@ -136,7 +134,7 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): vo
   next();
 }
 
-// CSRF validation for mutating API routes
+// CSRF validation for mutating API routes (backed by SQLite so restarts never wipe tokens)
 function requireCsrf(req: Request, res: Response, next: NextFunction): void {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
     next();
@@ -144,7 +142,17 @@ function requireCsrf(req: Request, res: Response, next: NextFunction): void {
   }
   const csrfHeader = req.headers['x-csrf-token'];
   const token = Array.isArray(csrfHeader) ? csrfHeader[0] : csrfHeader;
-  if (!verifyCsrfToken(token)) {
+  if (!token || typeof token !== 'string') {
+    res.status(403).json({ error: 'Token keamanan (CSRF) tidak valid atau kedaluwarsa. Muat ulang halaman lalu coba lagi.' });
+    return;
+  }
+  const row = db
+    .prepare('SELECT expires_at FROM csrf_tokens WHERE token = ?')
+    .get(token) as { expires_at: number } | undefined;
+  if (!row || row.expires_at < Date.now()) {
+    if (row) {
+      db.prepare('DELETE FROM csrf_tokens WHERE token = ?').run(token);
+    }
     res.status(403).json({ error: 'Token keamanan (CSRF) tidak valid atau kedaluwarsa. Muat ulang halaman lalu coba lagi.' });
     return;
   }
@@ -259,13 +267,21 @@ const reviewClaimSchema = z.object({
   mark_returned: z.boolean().optional().default(true),
 });
 
+app.options('/api/*', (_req, res) => {
+  res.status(204).end();
+});
+
 // ---------- Public metadata & CSRF ----------
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, timezone: TIMEZONE, now: nowJakartaISO() });
 });
 
 app.get('/api/csrf', (_req, res) => {
-  res.json({ csrfToken: issueCsrfToken() });
+  const token = crypto.randomBytes(24).toString('base64url');
+  const expiresAt = Date.now() + 6 * 60 * 60 * 1000;
+  db.prepare('DELETE FROM csrf_tokens WHERE expires_at < ?').run(Date.now());
+  db.prepare('INSERT OR REPLACE INTO csrf_tokens (token, expires_at) VALUES (?, ?)').run(token, expiresAt);
+  res.json({ csrfToken: token });
 });
 
 app.get('/api/meta', (_req, res) => {
