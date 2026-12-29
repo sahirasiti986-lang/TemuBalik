@@ -1,0 +1,6 @@
+{
+  "name": "TemuBalik",
+  "description": "Sistem informasi barang hilang dan ditemukan berbasis web untuk menghubungkan pelapor dengan pemilik secara terverifikasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
