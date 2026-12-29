@@ -51,9 +51,32 @@ export async function apiFetch<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(url, { ...options, headers });
+  let res: Response;
+  try {
+    res = await fetch(url, { ...options, headers });
+  } catch {
+    if (retryCsrf) {
+      await new Promise((r) => setTimeout(r, 600));
+      return apiFetch<T>(url, options, false);
+    }
+    throw new ApiError('Tidak dapat terhubung ke server. Periksa koneksi atau muat ulang halaman.', 0);
+  }
+
+  // Retry once if server is momentarily restarting / warming up
+  if ((res.status === 502 || res.status === 503 || res.status === 504) && retryCsrf) {
+    await new Promise((r) => setTimeout(r, 700));
+    return apiFetch<T>(url, options, false);
+  }
+
   const contentType = res.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await res.json() : null;
+  let data: { error?: string } | null = null;
+  if (contentType.includes('application/json')) {
+    try {
+      data = (await res.json()) as { error?: string };
+    } catch {
+      data = null;
+    }
+  }
 
   if (!res.ok) {
     // Retry once if CSRF token expired on server restart
@@ -61,7 +84,12 @@ export async function apiFetch<T>(
       csrfToken = null;
       return apiFetch<T>(url, options, false);
     }
-    throw new ApiError(data?.error || 'Terjadi kesalahan saat menghubungi server.', res.status);
+    const fallback = `Terjadi kesalahan saat menghubungi server (HTTP ${res.status}). Silakan muat ulang halaman.`;
+    throw new ApiError(data?.error || fallback, res.status);
+  }
+
+  if (data === null) {
+    throw new ApiError('Respons server tidak berformat JSON. Silakan muat ulang halaman.', res.status);
   }
 
   return data as T;

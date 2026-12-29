@@ -316,8 +316,15 @@ export function CatalogPage({ meta, onNavigate }: CatalogPageProps) {
 
       {/* Error Banner */}
       {error && (
-        <div role="alert" className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 text-sm text-rose-800">
-          {error}
+        <div role="alert" className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 text-sm text-rose-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void fetchCatalog({ q, type, category, location, status })}
+            className="px-3 py-1.5 text-xs font-semibold text-rose-800 bg-white border border-rose-300 rounded-lg hover:bg-rose-100 whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+          >
+            Coba Lagi
+          </button>
         </div>
       )}
 

@@ -1119,6 +1119,24 @@ app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
 });
 
+// Global error handler — always return clean JSON for API errors (e.g. invalid JSON, DB errors)
+app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+    res.status(400).json({ error: 'Format permintaan JSON tidak valid.' });
+    return;
+  }
+  console.error(`[TemuBalik API Error] ${req.method} ${req.originalUrl}:`, err);
+  if (req.originalUrl.startsWith('/api')) {
+    res.status(500).json({ error: 'Terjadi gangguan sementara pada server. Silakan coba lagi.' });
+    return;
+  }
+  next(err);
+});
+
 // ---------- Frontend dev / static server ----------
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';

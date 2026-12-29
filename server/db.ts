@@ -17,6 +17,7 @@ export const db = new DatabaseSync(DB_PATH);
 db.exec(`
   PRAGMA foreign_keys = ON;
   PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 5000;
 `);
 
 export function initDatabase(): void {
